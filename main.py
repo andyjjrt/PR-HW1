@@ -1,5 +1,9 @@
+from PR.train import Trainer
+
 def main():
-    print("Hello from pr-hw1!")
+    trainer = Trainer("/home/andyjjrt/codes/PR-HW1/iris.csv")
+    trainer.train(80)
+    trainer.eval()
 
 
 if __name__ == "__main__":
