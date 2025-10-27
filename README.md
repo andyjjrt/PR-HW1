@@ -9,7 +9,7 @@ A comprehensive machine learning framework featuring three classifiers with buil
 ✨ **Three Powerful Classifiers:**
 - **MLP (Multi-Layer Perceptron)** - Neural network for complex patterns
 - **KNN (K-Nearest Neighbors)** - Instance-based learning
-- **XGBoost (Gradient Boosting)** - State-of-the-art ensemble method
+- **SVM (Support Vector Machine)** - State-of-the-art ensemble method
 
 📊 **Rich Visualizations:**
 - Confusion matrices with heatmap visualization
@@ -20,6 +20,7 @@ A comprehensive machine learning framework featuring three classifiers with buil
 - Simple, consistent API across all classifiers
 - Automatic data preprocessing and scaling
 - Built-in train/test splitting
+- Cross-validation support
 
 ## Installation
 
@@ -28,7 +29,7 @@ A comprehensive machine learning framework featuring three classifiers with buil
 uv sync
 
 # Or using pip
-pip install -e .
+pip install -r requirements.txt
 ```
 
 ## Quick Start
@@ -36,13 +37,13 @@ pip install -e .
 ### Command Line Interface (Recommended)
 
 ```bash
-# Train XGBoost on iris dataset (default)
+# Train SVM on iris dataset (default)
 ./run.sh --data iris.csv
 
 # Train MLP
 ./run.sh --data iris.csv --model mlp --epochs 80
 
-# Train KNN
+# Train KNN~
 ./run.sh --data iris.csv --model knn --neighbors 5
 
 # Compare all models
@@ -50,15 +51,18 @@ pip install -e .
 
 # Quick test without visualizations
 ./run.sh --data iris.csv --model all --no-plots
+
+# 5-fold cross-validation
+./run.sh --data iris.csv --model mlp --cross_val_folds 5
 ```
 
 ### Python API
 
 ```python
-from PR.train import XGBoostTrainer
+from PR.train import SVMTrainer
 
 # Create trainer
-trainer = XGBoostTrainer("iris.csv")
+trainer = SVMTrainer("data/iris.csv")
 
 # Train the model
 trainer.train()
@@ -74,10 +78,10 @@ trainer.eval(show_plots=True)
 ./run.sh --data iris.csv --model knn --no-plots
 
 # Train with custom parameters
-./run.sh --data Pulsar.csv --model xgboost --n_estimators 200 --max_depth 8
+./run.sh --data Pulsar.csv --model svm --svm_c 1.0 --svm_kernel rbf
 
 # Get feature importance
-./run.sh --data iris.csv --model xgboost --feature_importance
+./run.sh --data iris.csv --model svm --feature_importance
 
 # Use different train/test split
 ./run.sh --data iris.csv --model mlp --test_size 0.3 --seed 123
@@ -86,17 +90,15 @@ trainer.eval(show_plots=True)
 ./run.sh --help
 ```
 
-For complete CLI usage guide, see **[MAIN_USAGE.md](MAIN_USAGE.md)**
-
 ## Available Classifiers
 
 ### 1. MLP (Neural Network)
 
 ```python
-from PR.train import Trainer
+from PR.train import MLPTrainer
 
-trainer = Trainer("data.csv", batch_size=16, lr=1e-2)
-trainer.train(epochs=80)
+trainer = MLPTrainer("data/iris.csv", max_iter=200, lr=1e-3)
+trainer.train()
 trainer.eval()
 ```
 
@@ -105,17 +107,17 @@ trainer.eval()
 ```python
 from PR.train import KNNTrainer
 
-trainer = KNNTrainer("data.csv", n_neighbors=5, weights='uniform')
+trainer = KNNTrainer("data/iris.csv", n_neighbors=5, weights='uniform')
 trainer.train()
 trainer.eval()
 ```
 
-### 3. XGBoost (Gradient Boosting)
+### 3. SVM (Support Vector Machine)
 
 ```python
-from PR.train import XGBoostTrainer
+from PR.train import SVMTrainer
 
-trainer = XGBoostTrainer("data.csv", n_estimators=100, max_depth=6)
+trainer = SVMTrainer("data/iris.csv", C=1.0, kernel='rbf')
 trainer.train()
 trainer.eval()
 ```
@@ -134,59 +136,31 @@ trainer.eval(show_plots=True)   # Show plots (default)
 trainer.eval(show_plots=False)  # Disable plots
 ```
 
-## Example Scripts
-
-- `main.py` - Simple XGBoost example
-- `compare_models.py` - Compare all models side-by-side
-- `main_visualizations.py` - Full visualization demo
-- See **[VISUALIZATION_GUIDE.md](VISUALIZATION_GUIDE.md)** for details
-
-## Documentation
-
-- **[GETTING_STARTED.md](GETTING_STARTED.md)** - 2-minute quick start guide
-- **[QUICK_REFERENCE.txt](QUICK_REFERENCE.txt)** - One-page cheat sheet
-- **[MAIN_USAGE.md](MAIN_USAGE.md)** - Complete CLI reference
-- **[VISUALIZATION_GUIDE.md](VISUALIZATION_GUIDE.md)** - Visualization documentation
-- **[CHANGES_SUMMARY.md](CHANGES_SUMMARY.md)** - Feature changelog and API reference
-- **[IMPLEMENTATION_COMPLETE.md](IMPLEMENTATION_COMPLETE.md)** - Implementation summary
-
 ## Project Structure
 
 ```
 PR-HW1/
-├── run.sh                      # Shell wrapper for easy execution
-├── main.py                     # Unified CLI entry point
-├── compare_models.py           # Model comparison tool
-├── test_setup.py               # Installation verification
-│
-├── PR/                         # Main package
-│   ├── model.py               # Model implementations
-│   ├── train.py               # Trainer classes
-│   └── dataset.py             # Data loading
-│
-├── Documentation/
-│   ├── README.md              # This file
-│   ├── GETTING_STARTED.md     # Quick start
-│   ├── QUICK_REFERENCE.txt    # Cheat sheet
-│   ├── MAIN_USAGE.md          # CLI guide
-│   ├── VISUALIZATION_GUIDE.md # Visualization docs
-│   └── CHANGES_SUMMARY.md     # Changelog
-│
-└── Examples/
-    ├── main_knn.py            # KNN examples
-    ├── main_xgboost.py        # XGBoost examples
-    └── main_visualizations.py # Visualization demo
+├── data/
+│   ├── iris.csv
+│   └── Pulsar.csv
+├── PR/
+│   ├── __init__.py
+│   ├── dataset.py
+│   └── train.py
+├── .gitignore
+├── main.py
+├── README.md
+├── requirements.txt
+└── run.sh
 ```
 
 ## Dependencies
 
-- Python >= 3.13
-- torch >= 2.9.0
-- scikit-learn >= 1.7.2
-- xgboost >= 2.1.0
-- matplotlib >= 3.9.0
-- seaborn >= 0.13.0
-- pandas >= 2.3.3
+- Python >= 3.8
+- scikit-learn
+- matplotlib
+- seaborn
+- pandas
 
 ## License
 

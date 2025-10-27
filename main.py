@@ -12,81 +12,98 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
-from PR.train import Trainer, KNNTrainer, XGBoostTrainer
+from PR.train import MLPTrainer, KNNTrainer, SVMTrainer
+from PR.dataset import DatasetLoader
+import numpy as np
 
 
-def train_mlp(data_path, args):
+def train_mlp(dataset_id, args):
     """Train MLP classifier."""
     print("\n" + "=" * 70)
     print("Training MLP (Multi-Layer Perceptron)")
     print("=" * 70)
     
-    trainer = Trainer(
-        data_path,
+    trainer = MLPTrainer(
+        dataset_id,
         test_size=args.test_size,
         seed=args.seed,
-        batch_size=args.batch_size,
+        cross_val_folds=args.cross_val_folds,
+        max_iter=args.epochs,
         lr=args.lr
     )
     
-    trainer.train(epochs=args.epochs)
+    if args.hyperparameter_tuning:
+        print("Running hyperparameter tuning for MLP...")
+        trainer.tune_hyperparameters()
+    else:
+        trainer.train()
+        
     accuracy = trainer.eval(show_plots=args.show_plots)
     
     return {'model': 'MLP', 'accuracy': accuracy}
 
 
-def train_knn(data_path, args):
+def train_knn(dataset_id, args):
     """Train KNN classifier."""
     print("\n" + "=" * 70)
     print("Training KNN (K-Nearest Neighbors)")
     print("=" * 70)
     
     trainer = KNNTrainer(
-        data_path,
+        dataset_id,
         test_size=args.test_size,
         seed=args.seed,
-        batch_size=args.batch_size,
+        cross_val_folds=args.cross_val_folds,
         n_neighbors=args.neighbors,
         weights=args.knn_weights,
         metric=args.knn_metric,
         p=args.knn_p
     )
     
-    trainer.train()
+    if args.hyperparameter_tuning:
+        print("Running hyperparameter tuning for KNN...")
+        trainer.tune_hyperparameters()
+    else:
+        trainer.train()
+        
     accuracy = trainer.eval(show_plots=args.show_plots)
     
     return {'model': 'KNN', 'accuracy': accuracy}
 
-
-def train_xgboost(data_path, args):
-    """Train XGBoost classifier."""
+def train_svm(dataset_id, args):
+    """Train SVM classifier."""
     print("\n" + "=" * 70)
-    print("Training XGBoost (Gradient Boosting)")
+    print("Training SVM (Support Vector Machine)")
     print("=" * 70)
     
-    trainer = XGBoostTrainer(
-        data_path,
+    trainer = SVMTrainer(
+        dataset_id,
         test_size=args.test_size,
         seed=args.seed,
-        batch_size=args.batch_size,
-        n_estimators=args.n_estimators,
-        max_depth=args.max_depth,
-        learning_rate=args.xgb_lr
+        cross_val_folds=args.cross_val_folds,
+        C=args.svm_c,
+        kernel=args.svm_kernel,
+        gamma=args.svm_gamma
     )
     
-    trainer.train(verbose=args.verbose)
+    if args.hyperparameter_tuning:
+        print("Running hyperparameter tuning for SVM...")
+        trainer.tune_hyperparameters()
+    else:
+        trainer.train(verbose=args.verbose)
+        
     accuracy = trainer.eval(show_plots=args.show_plots)
     
     if args.show_plots or args.feature_importance:
         importance = trainer.get_feature_importance()
-        print("\nFeature Importance:")
-        for i, imp in enumerate(importance):
-            print(f"  Feature {i}: {imp:.4f}")
+        if importance is not None:
+            print("\nFeature Importance:")
+            for i, imp in enumerate(importance):
+                print(f"  Feature {i}: {imp:.4f}")
     
-    return {'model': 'XGBoost', 'accuracy': accuracy}
+    return {'model': 'SVM', 'accuracy': accuracy}
 
-
-def train_all(data_path, args):
+def train_all(dataset_id, args):
     """Train all classifiers and compare."""
     print("\n" + "=" * 70)
     print("Training All Classifiers")
@@ -95,15 +112,15 @@ def train_all(data_path, args):
     results = []
     
     # Train each model
-    results.append(train_mlp(data_path, args))
-    results.append(train_knn(data_path, args))
-    results.append(train_xgboost(data_path, args))
+    results.append(train_mlp(dataset_id, args))
+    results.append(train_knn(dataset_id, args))
+    results.append(train_svm(dataset_id, args))
     
     # Print comparison
     print("\n" + "=" * 70)
     print("COMPARISON SUMMARY")
     print("=" * 70)
-    print(f"{'Model':<15} {'Accuracy':<15}")
+    print(f"{ 'Model':<15} {'Accuracy':<15}")
     print("-" * 70)
     for r in results:
         print(f"{r['model']:<15} {r['accuracy']:<15.4f}")
@@ -115,6 +132,63 @@ def train_all(data_path, args):
     
     return results
 
+def sample_size_analysis(dataset_id, args):
+    """Analyze performance with varying training sample sizes."""
+    print("\n" + "=" * 70)
+    print("Training Sample Size Analysis")
+    print("=" * 70)
+
+    results = {
+        'MLP': [],
+        'KNN': [],
+        'SVM': []
+    }
+
+    for subset_percent in args.training_subsets:
+        print(f"\n----- Training with {subset_percent * 100}% of the data -----")
+        
+        # Create a temporary loader and modify its training data
+        temp_loader = DatasetLoader(dataset_id, args.test_size, args.seed)
+        
+        n_samples = int(len(temp_loader.X_train) * subset_percent)
+        
+        temp_loader.X_train = temp_loader.X_train[:n_samples]
+        temp_loader.y_train = temp_loader.y_train[:n_samples]
+
+        # Train MLP
+        mlp_trainer = MLPTrainer(dataset_id, args.test_size, args.seed)
+        mlp_trainer.loader = temp_loader
+        mlp_trainer.train()
+        mlp_accuracy = mlp_trainer.eval(show_plots=False)
+        results['MLP'].append(mlp_accuracy)
+
+        # Train KNN
+        knn_trainer = KNNTrainer(dataset_id, args.test_size, args.seed)
+        knn_trainer.loader = temp_loader
+        knn_trainer.train()
+        knn_accuracy = knn_trainer.eval(show_plots=False)
+        results['KNN'].append(knn_accuracy)
+
+        # Train SVM
+        svm_trainer = SVMTrainer(dataset_id, args.test_size, args.seed)
+        svm_trainer.loader = temp_loader
+        svm_trainer.train()
+        svm_accuracy = svm_trainer.eval(show_plots=False)
+        results['SVM'].append(svm_accuracy)
+
+    # Print summary table
+    print("\n" + "=" * 70)
+    print("SAMPLE SIZE ANALYSIS SUMMARY")
+    print("=" * 70)
+    header = f"{'Subset %':<15}" + "".join([f"{model:<15}" for model in results.keys()])
+    print(header)
+    print("-" * 70)
+
+    for i, subset in enumerate(args.training_subsets):
+        row = f"{subset * 100:<15.0f}"
+        row += "".join([f"{results[model][i]:<15.4f}" for model in results.keys()])
+        print(row)
+    print("=" * 70)
 
 def main():
     parser = argparse.ArgumentParser(
@@ -122,49 +196,61 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Train MLP on iris dataset
-  python main.py --data iris.csv --model mlp --epochs 80
+  # Train MLP on Iris dataset (ID 53)
+  python main.py --id 53 --model mlp --epochs 80
 
-  # Train KNN with 5 neighbors
-  python main.py --data iris.csv --model knn --neighbors 5
+  # Train KNN with 5 neighbors on the Wine dataset (ID 109)
+  python main.py --id 109 --model knn --neighbors 5
 
-  # Train XGBoost with custom parameters
-  python main.py --data Pulsar.csv --model xgboost --n_estimators 200 --max_depth 8
+  # Train SVM with custom parameters on the Breast Cancer Wisconsin dataset (ID 17)
+  python main.py --id 17 --model svm --svm_c 1.0 --svm_kernel rbf
 
-  # Compare all models without plots (faster)
-  python main.py --data iris.csv --model all --no-plots
-
-  # Train with custom train/test split
-  python main.py --data iris.csv --model mlp --test_size 0.3 --seed 123
+  # Compare all models on the Abalone dataset (ID 1)
+  python main.py --id 1 --model all --no-plots
+  
+  # Run hyperparameter tuning for SVM on the Wine dataset
+  python main.py --id 109 --model svm --hyperparameter-tuning
+  
+  # Run sample size analysis on the Wine dataset
+  python main.py --id 109 --sample-size-analysis
         """
     )
     
     # Required arguments
-    parser.add_argument('--data', '-d', type=str, required=True,
-                        help='Path to CSV training data file')
+    parser.add_argument('--id', type=int, required=True,
+                        help='Dataset ID from the UCI repository')
     parser.add_argument('--model', '-m', type=str, 
-                        choices=['mlp', 'knn', 'xgboost', 'all'], 
-                        default='xgboost',
-                        help='Model to train (default: xgboost)')
+                        choices=['mlp', 'knn', 'svm', 'all'], 
+                        default='svm',
+                        help='Model to train (default: svm)')
     
     # Common arguments
     parser.add_argument('--test_size', type=float, default=0.2,
                         help='Test set size ratio (default: 0.2)')
     parser.add_argument('--seed', type=int, default=42,
                         help='Random seed (default: 42)')
-    parser.add_argument('--batch_size', type=int, default=16,
-                        help='Batch size (default: 16)')
+    parser.add_argument('--cross_val_folds', type=int, default=0,
+                        help='Number of cross-validation folds (default: 0)')
     parser.add_argument('--no-plots', action='store_true',
                         help='Disable visualization plots')
     parser.add_argument('--verbose', '-v', action='store_true',
                         help='Verbose output')
     
+    # Experiment control
+    parser.add_argument('--hyperparameter-tuning', action='store_true',
+                        help='Run hyperparameter tuning instead of single training.')
+    parser.add_argument('--sample-size-analysis', action='store_true',
+                        help='Run sample size analysis.')
+    parser.add_argument('--training_subsets', type=float, nargs='+',
+                        default=[0.25, 0.5, 0.75, 1.0],
+                        help='Subsets of training data for sample size analysis.')
+
     # MLP specific arguments
     mlp_group = parser.add_argument_group('MLP options')
-    mlp_group.add_argument('--epochs', type=int, default=10,
-                           help='Number of training epochs (default: 10)')
-    mlp_group.add_argument('--lr', type=float, default=1e-2,
-                           help='Learning rate (default: 0.01)')
+    mlp_group.add_argument('--epochs', type=int, default=200,
+                           help='Number of training epochs (default: 200)')
+    mlp_group.add_argument('--lr', type=float, default=1e-3,
+                           help='Learning rate (default: 0.001)')
     
     # KNN specific arguments
     knn_group = parser.add_argument_group('KNN options')
@@ -179,45 +265,40 @@ Examples:
     knn_group.add_argument('--knn_p', type=int, default=2,
                            help='Power parameter for Minkowski (default: 2)')
     
-    # XGBoost specific arguments
-    xgb_group = parser.add_argument_group('XGBoost options')
-    xgb_group.add_argument('--n_estimators', type=int, default=100,
-                           help='Number of boosting rounds (default: 100)')
-    xgb_group.add_argument('--max_depth', type=int, default=6,
-                           help='Maximum tree depth (default: 6)')
-    xgb_group.add_argument('--xgb_lr', type=float, default=0.3,
-                           help='XGBoost learning rate (default: 0.3)')
-    xgb_group.add_argument('--feature_importance', action='store_true',
-                           help='Show feature importance for XGBoost')
+    # SVM specific arguments
+    svm_group = parser.add_argument_group('SVM options')
+    svm_group.add_argument('--svm_c', type=float, default=1.0,
+                           help='SVM regularization parameter (default: 1.0)')
+    svm_group.add_argument('--svm_kernel', type=str, default='rbf',
+                           choices=['linear', 'poly', 'rbf', 'sigmoid'],
+                           help='SVM kernel type (default: rbf)')
+    svm_group.add_argument('--svm_gamma', type=str, default='scale',
+                           help='SVM kernel coefficient (default: scale)')
+    svm_group.add_argument('--feature_importance', action='store_true',
+                           help='Show feature importance for SVM')
     
     args = parser.parse_args()
     
     # Set show_plots flag (inverse of no-plots)
     args.show_plots = not args.no_plots
     
-    # Check if data file exists
-    data_path = Path(args.data)
-    if not data_path.exists():
-        # Try relative to script directory
-        script_dir = Path(__file__).parent
-        data_path = script_dir / args.data
-        if not data_path.exists():
-            print(f"Error: Data file not found: {args.data}")
-            print(f"Tried: {args.data} and {data_path}")
-            sys.exit(1)
-    
-    data_path = str(data_path)
-    print(f"Using dataset: {data_path}")
-    
-    # Train the specified model(s)
-    if args.model == 'mlp':
-        train_mlp(data_path, args)
+    dataset_id = args.id
+    print(f"Using dataset ID: {dataset_id}")
+
+    if args.show_plots:
+        loader = DatasetLoader(dataset_id, test_size=args.test_size, seed=args.seed)
+        loader.plot_distribution()
+
+    if args.sample_size_analysis:
+        sample_size_analysis(dataset_id, args)
+    elif args.model == 'mlp':
+        train_mlp(dataset_id, args)
     elif args.model == 'knn':
-        train_knn(data_path, args)
-    elif args.model == 'xgboost':
-        train_xgboost(data_path, args)
+        train_knn(dataset_id, args)
+    elif args.model == 'svm':
+        train_svm(dataset_id, args)
     elif args.model == 'all':
-        train_all(data_path, args)
+        train_all(dataset_id, args)
     
     print("\nTraining completed successfully!")
 
