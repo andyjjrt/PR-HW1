@@ -22,25 +22,25 @@ def train_mlp(dataset_id, args):
     print("\n" + "=" * 70)
     print("Training MLP (Multi-Layer Perceptron)")
     print("=" * 70)
-    
+
     trainer = MLPTrainer(
         dataset_id,
         test_size=args.test_size,
         seed=args.seed,
         cross_val_folds=args.cross_val_folds,
         max_iter=args.epochs,
-        lr=args.lr
+        lr=args.lr,
     )
-    
+
     if args.hyperparameter_tuning:
         print("Running hyperparameter tuning for MLP...")
         trainer.tune_hyperparameters()
     else:
         trainer.train()
-        
+
     accuracy = trainer.eval(show_plots=args.show_plots)
-    
-    return {'model': 'MLP', 'accuracy': accuracy}
+
+    return {"model": "MLP", "accuracy": accuracy}
 
 
 def train_knn(dataset_id, args):
@@ -48,7 +48,7 @@ def train_knn(dataset_id, args):
     print("\n" + "=" * 70)
     print("Training KNN (K-Nearest Neighbors)")
     print("=" * 70)
-    
+
     trainer = KNNTrainer(
         dataset_id,
         test_size=args.test_size,
@@ -57,25 +57,26 @@ def train_knn(dataset_id, args):
         n_neighbors=args.neighbors,
         weights=args.knn_weights,
         metric=args.knn_metric,
-        p=args.knn_p
+        p=args.knn_p,
     )
-    
+
     if args.hyperparameter_tuning:
         print("Running hyperparameter tuning for KNN...")
         trainer.tune_hyperparameters()
     else:
         trainer.train()
-        
+
     accuracy = trainer.eval(show_plots=args.show_plots)
-    
-    return {'model': 'KNN', 'accuracy': accuracy}
+
+    return {"model": "KNN", "accuracy": accuracy}
+
 
 def train_svm(dataset_id, args):
     """Train SVM classifier."""
     print("\n" + "=" * 70)
     print("Training SVM (Support Vector Machine)")
     print("=" * 70)
-    
+
     trainer = SVMTrainer(
         dataset_id,
         test_size=args.test_size,
@@ -83,54 +84,56 @@ def train_svm(dataset_id, args):
         cross_val_folds=args.cross_val_folds,
         C=args.svm_c,
         kernel=args.svm_kernel,
-        gamma=args.svm_gamma
+        gamma=args.svm_gamma,
     )
-    
+
     if args.hyperparameter_tuning:
         print("Running hyperparameter tuning for SVM...")
         trainer.tune_hyperparameters()
     else:
         trainer.train(verbose=args.verbose)
-        
+
     accuracy = trainer.eval(show_plots=args.show_plots)
-    
+
     if args.show_plots or args.feature_importance:
         importance = trainer.get_feature_importance()
         if importance is not None:
             print("\nFeature Importance:")
             for i, imp in enumerate(importance):
                 print(f"  Feature {i}: {imp:.4f}")
-    
-    return {'model': 'SVM', 'accuracy': accuracy}
+
+    return {"model": "SVM", "accuracy": accuracy}
+
 
 def train_all(dataset_id, args):
     """Train all classifiers and compare."""
     print("\n" + "=" * 70)
     print("Training All Classifiers")
     print("=" * 70)
-    
+
     results = []
-    
+
     # Train each model
     results.append(train_mlp(dataset_id, args))
     results.append(train_knn(dataset_id, args))
     results.append(train_svm(dataset_id, args))
-    
+
     # Print comparison
     print("\n" + "=" * 70)
     print("COMPARISON SUMMARY")
     print("=" * 70)
-    print(f"{ 'Model':<15} {'Accuracy':<15}")
+    print(f"{'Model':<15} {'Accuracy':<15}")
     print("-" * 70)
     for r in results:
         print(f"{r['model']:<15} {r['accuracy']:<15.4f}")
-    
-    best = max(results, key=lambda x: x['accuracy'])
+
+    best = max(results, key=lambda x: x["accuracy"])
     print("\n" + "-" * 70)
     print(f"Best Model: {best['model']} (Accuracy: {best['accuracy']:.4f})")
     print("=" * 70)
-    
+
     return results
+
 
 def sample_size_analysis(dataset_id, args):
     """Analyze performance with varying training sample sizes."""
@@ -138,43 +141,48 @@ def sample_size_analysis(dataset_id, args):
     print("Training Sample Size Analysis")
     print("=" * 70)
 
-    results = {
-        'MLP': [],
-        'KNN': [],
-        'SVM': []
-    }
+    results = {"MLP": [], "KNN": [], "SVM": []}
 
     for subset_percent in args.training_subsets:
         print(f"\n----- Training with {subset_percent * 100}% of the data -----")
-        
+
         # Create a temporary loader and modify its training data
         temp_loader = DatasetLoader(dataset_id, args.test_size, args.seed)
-        
+
         n_samples = int(len(temp_loader.X_train) * subset_percent)
-        
+
         temp_loader.X_train = temp_loader.X_train[:n_samples]
         temp_loader.y_train = temp_loader.y_train[:n_samples]
 
         # Train MLP
         mlp_trainer = MLPTrainer(dataset_id, args.test_size, args.seed)
+        mlp_trainer.set_experiment_name(
+            f"MLP_sample_size_{int(subset_percent * 100)}pct"
+        )
         mlp_trainer.loader = temp_loader
         mlp_trainer.train()
-        mlp_accuracy = mlp_trainer.eval(show_plots=False)
-        results['MLP'].append(mlp_accuracy)
+        mlp_accuracy = mlp_trainer.eval(show_plots=args.show_plots)
+        results["MLP"].append(mlp_accuracy)
 
         # Train KNN
         knn_trainer = KNNTrainer(dataset_id, args.test_size, args.seed)
+        knn_trainer.set_experiment_name(
+            f"KNN_sample_size_{int(subset_percent * 100)}pct"
+        )
         knn_trainer.loader = temp_loader
         knn_trainer.train()
-        knn_accuracy = knn_trainer.eval(show_plots=False)
-        results['KNN'].append(knn_accuracy)
+        knn_accuracy = knn_trainer.eval(show_plots=args.show_plots)
+        results["KNN"].append(knn_accuracy)
 
         # Train SVM
         svm_trainer = SVMTrainer(dataset_id, args.test_size, args.seed)
+        svm_trainer.set_experiment_name(
+            f"SVM_sample_size_{int(subset_percent * 100)}pct"
+        )
         svm_trainer.loader = temp_loader
         svm_trainer.train()
-        svm_accuracy = svm_trainer.eval(show_plots=False)
-        results['SVM'].append(svm_accuracy)
+        svm_accuracy = svm_trainer.eval(show_plots=args.show_plots)
+        results["SVM"].append(svm_accuracy)
 
     # Print summary table
     print("\n" + "=" * 70)
@@ -190,9 +198,10 @@ def sample_size_analysis(dataset_id, args):
         print(row)
     print("=" * 70)
 
+
 def main():
     parser = argparse.ArgumentParser(
-        description='Train and evaluate machine learning classifiers',
+        description="Train and evaluate machine learning classifiers",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -213,75 +222,133 @@ Examples:
   
   # Run sample size analysis on the Wine dataset
   python main.py --id 109 --sample-size-analysis
-        """
+        """,
     )
-    
+
     # Required arguments
-    parser.add_argument('--id', type=int, required=True,
-                        help='Dataset ID from the UCI repository')
-    parser.add_argument('--model', '-m', type=str, 
-                        choices=['mlp', 'knn', 'svm', 'all'], 
-                        default='svm',
-                        help='Model to train (default: svm)')
-    
+    parser.add_argument(
+        "--id", type=int, required=True, help="Dataset ID from the UCI repository"
+    )
+    parser.add_argument(
+        "--model",
+        "-m",
+        type=str,
+        choices=["mlp", "knn", "svm", "all"],
+        default="svm",
+        help="Model to train (default: svm)",
+    )
+
     # Common arguments
-    parser.add_argument('--test_size', type=float, default=0.2,
-                        help='Test set size ratio (default: 0.2)')
-    parser.add_argument('--seed', type=int, default=42,
-                        help='Random seed (default: 42)')
-    parser.add_argument('--cross_val_folds', type=int, default=0,
-                        help='Number of cross-validation folds (default: 0)')
-    parser.add_argument('--no-plots', action='store_true',
-                        help='Disable visualization plots')
-    parser.add_argument('--verbose', '-v', action='store_true',
-                        help='Verbose output')
-    
+    parser.add_argument(
+        "--test_size",
+        type=float,
+        default=0.2,
+        help="Test set size ratio (default: 0.2)",
+    )
+    parser.add_argument(
+        "--seed", type=int, default=42, help="Random seed (default: 42)"
+    )
+    parser.add_argument(
+        "--cross_val_folds",
+        type=int,
+        default=0,
+        help="Number of cross-validation folds (default: 0)",
+    )
+    parser.add_argument(
+        "--no-plots", action="store_true", help="Disable visualization plots"
+    )
+    parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
+
     # Experiment control
-    parser.add_argument('--hyperparameter-tuning', action='store_true',
-                        help='Run hyperparameter tuning instead of single training.')
-    parser.add_argument('--sample-size-analysis', action='store_true',
-                        help='Run sample size analysis.')
-    parser.add_argument('--training_subsets', type=float, nargs='+',
-                        default=[0.25, 0.5, 0.75, 1.0],
-                        help='Subsets of training data for sample size analysis.')
+    parser.add_argument(
+        "--hyperparameter-tuning",
+        action="store_true",
+        help="Run hyperparameter tuning instead of single training.",
+    )
+    parser.add_argument(
+        "--sample-size-analysis", action="store_true", help="Run sample size analysis."
+    )
+    parser.add_argument(
+        "--training_subsets",
+        type=float,
+        nargs="+",
+        default=[0.25, 0.5, 0.75, 1.0],
+        help="Subsets of training data for sample size analysis.",
+    )
 
     # MLP specific arguments
-    mlp_group = parser.add_argument_group('MLP options')
-    mlp_group.add_argument('--epochs', type=int, default=200,
-                           help='Number of training epochs (default: 200)')
-    mlp_group.add_argument('--lr', type=float, default=1e-3,
-                           help='Learning rate (default: 0.001)')
-    
+    mlp_group = parser.add_argument_group("MLP options")
+    mlp_group.add_argument(
+        "--epochs",
+        type=int,
+        default=200,
+        help="Number of training epochs (default: 200)",
+    )
+    mlp_group.add_argument(
+        "--lr", type=float, default=1e-3, help="Learning rate (default: 0.001)"
+    )
+
     # KNN specific arguments
-    knn_group = parser.add_argument_group('KNN options')
-    knn_group.add_argument('--neighbors', '-k', type=int, default=5,
-                           help='Number of neighbors (default: 5)')
-    knn_group.add_argument('--knn_weights', type=str, 
-                           choices=['uniform', 'distance'], 
-                           default='uniform',
-                           help='Weight function (default: uniform)')
-    knn_group.add_argument('--knn_metric', type=str, default='minkowski',
-                           help='Distance metric (default: minkowski)')
-    knn_group.add_argument('--knn_p', type=int, default=2,
-                           help='Power parameter for Minkowski (default: 2)')
-    
+    knn_group = parser.add_argument_group("KNN options")
+    knn_group.add_argument(
+        "--neighbors",
+        "-k",
+        type=int,
+        default=5,
+        help="Number of neighbors (default: 5)",
+    )
+    knn_group.add_argument(
+        "--knn_weights",
+        type=str,
+        choices=["uniform", "distance"],
+        default="uniform",
+        help="Weight function (default: uniform)",
+    )
+    knn_group.add_argument(
+        "--knn_metric",
+        type=str,
+        default="minkowski",
+        help="Distance metric (default: minkowski)",
+    )
+    knn_group.add_argument(
+        "--knn_p",
+        type=int,
+        default=2,
+        help="Power parameter for Minkowski (default: 2)",
+    )
+
     # SVM specific arguments
-    svm_group = parser.add_argument_group('SVM options')
-    svm_group.add_argument('--svm_c', type=float, default=1.0,
-                           help='SVM regularization parameter (default: 1.0)')
-    svm_group.add_argument('--svm_kernel', type=str, default='rbf',
-                           choices=['linear', 'poly', 'rbf', 'sigmoid'],
-                           help='SVM kernel type (default: rbf)')
-    svm_group.add_argument('--svm_gamma', type=str, default='scale',
-                           help='SVM kernel coefficient (default: scale)')
-    svm_group.add_argument('--feature_importance', action='store_true',
-                           help='Show feature importance for SVM')
-    
+    svm_group = parser.add_argument_group("SVM options")
+    svm_group.add_argument(
+        "--svm_c",
+        type=float,
+        default=1.0,
+        help="SVM regularization parameter (default: 1.0)",
+    )
+    svm_group.add_argument(
+        "--svm_kernel",
+        type=str,
+        default="rbf",
+        choices=["linear", "poly", "rbf", "sigmoid"],
+        help="SVM kernel type (default: rbf)",
+    )
+    svm_group.add_argument(
+        "--svm_gamma",
+        type=str,
+        default="scale",
+        help="SVM kernel coefficient (default: scale)",
+    )
+    svm_group.add_argument(
+        "--feature_importance",
+        action="store_true",
+        help="Show feature importance for SVM",
+    )
+
     args = parser.parse_args()
-    
+
     # Set show_plots flag (inverse of no-plots)
     args.show_plots = not args.no_plots
-    
+
     dataset_id = args.id
     print(f"Using dataset ID: {dataset_id}")
 
@@ -291,15 +358,15 @@ Examples:
 
     if args.sample_size_analysis:
         sample_size_analysis(dataset_id, args)
-    elif args.model == 'mlp':
+    elif args.model == "mlp":
         train_mlp(dataset_id, args)
-    elif args.model == 'knn':
+    elif args.model == "knn":
         train_knn(dataset_id, args)
-    elif args.model == 'svm':
+    elif args.model == "svm":
         train_svm(dataset_id, args)
-    elif args.model == 'all':
+    elif args.model == "all":
         train_all(dataset_id, args)
-    
+
     print("\nTraining completed successfully!")
 
 
