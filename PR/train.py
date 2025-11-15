@@ -3,6 +3,7 @@ import seaborn as sns
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.svm import SVC
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.metrics import (
     accuracy_score,
     classification_report,
@@ -271,3 +272,61 @@ class MLPTrainer(BaseTrainer):
             "alpha": [0.0001, 0.001, 0.01],
         }
         return super().tune_hyperparameters(param_grid, cv=cv)
+
+
+class LDATrainer(BaseTrainer):
+    def __init__(
+        self,
+        dataset_id,
+        test_size=0.2,
+        seed=42,
+        cross_val_folds=0,
+    ):
+        super().__init__(dataset_id, test_size, seed, cross_val_folds)
+        self.model = LinearDiscriminantAnalysis(solver='lsqr', shrinkage='auto')
+        self.set_experiment_name("LDA_lsqr_auto")
+
+    def train(self):
+        self.model.fit(self.loader.X_train, self.loader.y_train)
+
+    def compute_separability(self, X, y):
+        """Computes the separability measure (trace of SW^-1 * SB)."""
+        n_features = X.shape[1]
+        class_labels = np.unique(y)
+        
+        # Within-class scatter matrix
+        SW = np.zeros((n_features, n_features))
+        for c in class_labels:
+            X_c = X[y == c]
+            mean_c = np.mean(X_c, axis=0)
+            SW += (X_c - mean_c).T.dot(X_c - mean_c)
+
+        # Between-class scatter matrix
+        mean_overall = np.mean(X, axis=0)
+        SB = np.zeros((n_features, n_features))
+        for c in class_labels:
+            n_c = X[y == c].shape[0]
+            mean_c = np.mean(X[y == c], axis=0)
+            mean_diff = (mean_c - mean_overall).reshape(n_features, 1)
+            SB += n_c * (mean_diff).dot(mean_diff.T)
+
+        # Separability measure
+        separability = np.trace(np.linalg.pinv(SW).dot(SB))
+        return separability
+
+    def eval(self, show_plots=True):
+        accuracy = super().eval(show_plots)
+
+        # Compute separability before and after projection
+        X_train = self.loader.X_train
+        y_train = self.loader.y_train
+        
+        separability_before = self.compute_separability(X_train, y_train)
+        print(f"\nSeparability (before projection): {separability_before:.4f}")
+
+        if self.model.solver != 'lsqr':
+            X_train_projected = self.model.transform(X_train)
+            separability_after = self.compute_separability(X_train_projected, y_train)
+            print(f"Separability (after projection): {separability_after:.4f}")
+
+        return accuracy

@@ -12,7 +12,7 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
-from PR.train import MLPTrainer, KNNTrainer, SVMTrainer
+from PR.train import MLPTrainer, KNNTrainer, SVMTrainer, LDATrainer
 from PR.dataset import DatasetLoader
 import numpy as np
 
@@ -105,6 +105,26 @@ def train_svm(dataset_id, args):
     return {"model": "SVM", "accuracy": accuracy}
 
 
+def train_lda(dataset_id, args):
+    """Train LDA classifier."""
+    print("\n" + "=" * 70)
+    print("Training LDA (Linear Discriminant Analysis)")
+    print("=" * 70)
+
+    trainer = LDATrainer(
+        dataset_id,
+        test_size=args.test_size,
+        seed=args.seed,
+        cross_val_folds=args.cross_val_folds,
+    )
+
+    trainer.train()
+    accuracy = trainer.eval(show_plots=args.show_plots)
+
+    return {"model": "LDA", "accuracy": accuracy}
+
+
+
 def train_all(dataset_id, args):
     """Train all classifiers and compare."""
     print("\n" + "=" * 70)
@@ -117,6 +137,7 @@ def train_all(dataset_id, args):
     results.append(train_mlp(dataset_id, args))
     results.append(train_knn(dataset_id, args))
     results.append(train_svm(dataset_id, args))
+    results.append(train_lda(dataset_id, args))
 
     # Print comparison
     print("\n" + "=" * 70)
@@ -233,7 +254,7 @@ Examples:
         "--model",
         "-m",
         type=str,
-        choices=["mlp", "knn", "svm", "all"],
+        choices=["mlp", "knn", "svm", "lda", "all"],
         default="svm",
         help="Model to train (default: svm)",
     )
@@ -364,6 +385,8 @@ Examples:
         train_knn(dataset_id, args)
     elif args.model == "svm":
         train_svm(dataset_id, args)
+    elif args.model == "lda":
+        train_lda(dataset_id, args)
     elif args.model == "all":
         train_all(dataset_id, args)
 
