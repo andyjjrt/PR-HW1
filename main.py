@@ -12,6 +12,9 @@ Usage:
 import argparse
 import sys
 from pathlib import Path
+import os
+import matplotlib.pyplot as plt
+from sklearn.decomposition import PCA
 from PR.train import MLPTrainer, KNNTrainer, SVMTrainer, LDATrainer
 from PR.dataset import DatasetLoader
 import numpy as np
@@ -220,6 +223,108 @@ def sample_size_analysis(dataset_id, args):
     print("=" * 70)
 
 
+def determine_pca_components(loader, variance_threshold=0.95):
+    """
+    Determines the number of PCA components needed to explain a certain amount of variance.
+    """
+    print(f"\nDetermining PCA components for {variance_threshold * 100}% variance...")
+    
+    pca = PCA()
+    pca.fit(loader.X_train)
+    
+    cumulative_variance = np.cumsum(pca.explained_variance_ratio_)
+    n_components = np.argmax(cumulative_variance >= variance_threshold) + 1
+    
+    print(f"Number of components to explain {variance_threshold * 100}% variance: {n_components}")
+    
+    # Plot cumulative explained variance
+    plt.figure(figsize=(8, 5))
+    plt.plot(range(1, len(cumulative_variance) + 1), cumulative_variance, marker='o', linestyle='--')
+    plt.xlabel("Number of Components")
+    plt.ylabel("Cumulative Explained Variance")
+    plt.title("PCA Explained Variance")
+    plt.axhline(y=variance_threshold, color='r', linestyle='-')
+    plt.axvline(x=n_components, color='g', linestyle='-')
+    plt.grid(True)
+    
+    # Save the plot
+    output_dir = os.path.join("results", str(loader.dataset_id), "PCA_n_components_" + str(n_components))
+    os.makedirs(output_dir, exist_ok=True)
+    plot_path = os.path.join(output_dir, "pca_explained_variance.png")
+    plt.savefig(plot_path)
+    print(f"Explained variance plot saved to: {plot_path}")
+    plt.show()
+    
+    return n_components
+
+
+def pca_analysis(dataset_id, args):
+    """Analyze performance with PCA."""
+    print("\n" + "=" * 70)
+    print("PCA Analysis")
+    print("=" * 70)
+
+    results = {"MLP": [], "KNN": [], "SVM": []}
+    
+    for n_components in args.pca_n_components:
+        print(f"\n----- Running PCA with {n_components} components -----")
+
+        # Create a temporary loader and modify its training data
+        temp_loader = DatasetLoader(dataset_id, args.test_size, args.seed)
+
+        # Apply PCA
+        from sklearn.decomposition import PCA
+        
+        pca = PCA(n_components=n_components)
+        
+        temp_loader.X_train = pca.fit_transform(temp_loader.X_train)
+        temp_loader.X_test = pca.transform(temp_loader.X_test)
+
+        # Train MLP
+        mlp_trainer = MLPTrainer(dataset_id, args.test_size, args.seed)
+        mlp_trainer.set_experiment_name(
+            f"MLP_pca_{n_components}_components"
+        )
+        mlp_trainer.loader = temp_loader
+        mlp_trainer.train()
+        mlp_accuracy = mlp_trainer.eval(show_plots=args.show_plots)
+        results["MLP"].append(mlp_accuracy)
+
+        # Train KNN
+        knn_trainer = KNNTrainer(dataset_id, args.test_size, args.seed)
+        knn_trainer.set_experiment_name(
+            f"KNN_pca_{n_components}_components"
+        )
+        knn_trainer.loader = temp_loader
+        knn_trainer.train()
+        knn_accuracy = knn_trainer.eval(show_plots=args.show_plots)
+        results["KNN"].append(knn_accuracy)
+
+        # Train SVM
+        svm_trainer = SVMTrainer(dataset_id, args.test_size, args.seed)
+        svm_trainer.set_experiment_name(
+            f"SVM_pca_{n_components}_components"
+        )
+        svm_trainer.loader = temp_loader
+        svm_trainer.train()
+        svm_accuracy = svm_trainer.eval(show_plots=args.show_plots)
+        results["SVM"].append(svm_accuracy)
+
+    # Print summary table
+    print("\n" + "=" * 70)
+    print("PCA ANALYSIS SUMMARY")
+    print("=" * 70)
+    header = f"{'N Components':<15}" + "".join([f"{model:<15}" for model in results.keys()])
+    print(header)
+    print("-" * 70)
+
+    for i, n_components in enumerate(args.pca_n_components):
+        row = f"{n_components:<15}"
+        row += "".join([f"{results[model][i]:<15.4f}" for model in results.keys()])
+        print(row)
+    print("=" * 70)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Train and evaluate machine learning classifiers",
@@ -243,6 +348,12 @@ Examples:
   
   # Run sample size analysis on the Wine dataset
   python main.py --id 109 --sample-size-analysis
+
+  # Run PCA analysis on the Wine dataset
+  python main.py --id 109 --pca-analysis --pca-n-components 2 5 10
+  
+  # Run PCA experiment with variance threshold on the Wine dataset
+  python main.py --id 109 --pca-analysis --pca-variance-threshold 0.95
         """,
     )
 
@@ -295,6 +406,21 @@ Examples:
         nargs="+",
         default=[0.25, 0.5, 0.75, 1.0],
         help="Subsets of training data for sample size analysis.",
+    )
+    parser.add_argument(
+        "--pca-analysis", action="store_true", help="Run PCA analysis."
+    )
+    parser.add_argument(
+        "--pca-n-components",
+        type=int,
+        nargs="+",
+        default=[2, 5, 10],
+        help="Number of PCA components for analysis.",
+    )
+    parser.add_argument(
+        "--pca-variance-threshold",
+        type=float,
+        help="Determine PCA components for a given variance threshold (e.g., 0.95).",
     )
 
     # MLP specific arguments
@@ -377,8 +503,13 @@ Examples:
         loader = DatasetLoader(dataset_id, test_size=args.test_size, seed=args.seed)
         loader.plot_distribution()
 
-    if args.sample_size_analysis:
+    if args.pca_variance_threshold:
+        loader = DatasetLoader(dataset_id, test_size=args.test_size, seed=args.seed)
+        determine_pca_components(loader, args.pca_variance_threshold)
+    elif args.sample_size_analysis:
         sample_size_analysis(dataset_id, args)
+    elif args.pca_analysis:
+        pca_analysis(dataset_id, args)
     elif args.model == "mlp":
         train_mlp(dataset_id, args)
     elif args.model == "knn":
@@ -391,6 +522,7 @@ Examples:
         train_all(dataset_id, args)
 
     print("\nTraining completed successfully!")
+
 
 
 if __name__ == "__main__":
